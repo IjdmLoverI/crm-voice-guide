@@ -57,8 +57,9 @@ Context = RunContext[GuideState]
 class CrmGuide(Agent):
     def __init__(self, language: Language = DEFAULT) -> None:
         super().__init__(
-            instructions=f"{INSTRUCTIONS}\nThe visitor chose {language.name}. Speak {language.name} "
-            "unless they switch to another language."
+            # The ears and the voice are set up for this one language, so the guide cannot switch.
+            instructions=f"{INSTRUCTIONS}\nThe visitor chose {language.name}. Always speak {language.name}. "
+            "If they want another language, tell them to end this session and pick it on the start page."
         )
 
     @function_tool
