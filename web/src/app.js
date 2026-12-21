@@ -38,7 +38,7 @@ async function start(withMicrophone) {
       microphone = await createLocalAudioTrack({ echoCancellation: true, noiseSuppression: true, autoGainControl: true })
         .catch(explainMicrophone);
     }
-    const response = await fetch("/api/token", { method: "POST" });
+    const response = await fetch(`/api/token?language=${$("language").value}`, { method: "POST" });
     const ticket = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(ticket.error ?? "The demo could not start. Please try again.");
 
@@ -180,7 +180,7 @@ function setLive(live, withMicrophone) {
 }
 
 function setBusy(busy) {
-  for (const id of ["start-voice", "start-text"]) $(id).disabled = busy;
+  for (const id of ["start-voice", "start-text", "language"]) $(id).disabled = busy;
 }
 
 function setStatus(state) {

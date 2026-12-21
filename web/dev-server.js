@@ -9,8 +9,9 @@ const root = join(import.meta.dirname, "public");
 const port = Number(process.env.PORT ?? 3000);
 
 createServer((req, res) => {
-  const path = new URL(req.url, "http://localhost").pathname;
+  const { pathname: path, searchParams } = new URL(req.url, "http://localhost");
   if (path === "/api/token") {
+    req.query = Object.fromEntries(searchParams);
     res.status = (code) => ((res.statusCode = code), res);
     res.json = (body) => (res.setHeader("Content-Type", "application/json"), res.end(JSON.stringify(body)));
     return token(req, res);

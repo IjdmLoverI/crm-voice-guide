@@ -26,7 +26,7 @@ from playwright.async_api import async_playwright
 
 from crm import Crm
 from guide import CrmGuide, GuideState
-from prompt import GREETING
+from languages import Language, from_metadata
 from view import LiveView
 
 logger = logging.getLogger("crm-guide")
@@ -36,7 +36,7 @@ CRM_USERNAME = os.environ.get("CRM_USERNAME", "")
 CRM_PASSWORD = os.environ.get("CRM_PASSWORD", "")
 MODEL = os.environ.get("CLAUDE_MODEL", "claude-opus-5-5")
 EFFORT = os.environ.get("CLAUDE_EFFORT", "low")
-STT_MODEL = os.environ.get("STT_MODEL", "deepgram/nova-3:multi")
+STT_MODEL = os.environ.get("STT_MODEL", "deepgram/nova-3")
 TTS_MODEL = os.environ.get("TTS_MODEL", "cartesia/sonic-3.6")
 SESSION_SECONDS = int(os.environ.get("SESSION_SECONDS", "360"))
 WARNING_SECONDS = 45
@@ -62,11 +62,11 @@ def build_llm() -> anthropic.LLM:
     )
 
 
-def build_session(state: GuideState) -> AgentSession[GuideState]:
+def build_session(state: GuideState, language: Language) -> AgentSession[GuideState]:
     return AgentSession(
         llm=build_llm(),
-        stt=inference.STT.from_model_string(STT_MODEL),
-        tts=inference.TTS.from_model_string(TTS_MODEL),
+        stt=inference.STT(model=STT_MODEL, language=language.code),
+        tts=inference.TTS(model=TTS_MODEL, language=language.code),
         userdata=state,
         max_tool_steps=8,
     )
@@ -106,9 +106,15 @@ async def visit(ctx: JobContext) -> None:
 
 
 async def start_visit(ctx: JobContext, notify: Callable[[dict[str, Any]], Awaitable[None]]) -> None:
+    began = time.monotonic()
+
+    def reached(step: str) -> None:
+        logger.info("%s after %.1fs", step, time.monotonic() - began)
+
     playwright = await async_playwright().start()
     browser = await playwright.chromium.launch(args=["--disable-dev-shm-usage"])
     page = await browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+    reached("browser started")
     view = LiveView(page, WIDTH, HEIGHT)
     timer: asyncio.Task[None] | None = None
 
@@ -120,12 +126,11 @@ async def start_visit(ctx: JobContext, notify: Callable[[dict[str, Any]], Awaita
         await playwright.stop()
 
     ctx.add_shutdown_callback(clean_up)
-    await view.start(ctx.room)
 
     crm = Crm(page, CRM_URL)
-    await crm.sign_in(CRM_USERNAME, CRM_PASSWORD)
-
-    session = build_session(GuideState(crm=crm, notify=notify))
+    state = GuideState(crm=crm, notify=notify)
+    language = from_metadata(ctx.job.metadata)
+    session = build_session(state, language)
     track_visitor(session)
 
     @session.on("error")
@@ -135,11 +140,19 @@ async def start_visit(ctx: JobContext, notify: Callable[[dict[str, Any]], Awaita
             message = "A speech or AI service stopped answering. Please start a new session."
             asyncio.ensure_future(notify({"type": "error", "message": message}))
 
-    await session.start(agent=CrmGuide(), room=ctx.room)
-    await notify({"type": "started", "seconds": SESSION_SECONDS})
-    session.say(GREETING)
-
-    timer = asyncio.create_task(_end_on_time(ctx, session), name="session-timer")
+    # The greeting covers the seconds EspoCRM needs to open. Until then the lock keeps the tools
+    # waiting, so a visitor who answers at once is not met by a half-loaded page.
+    async with state.lock:
+        # The page promises that voices are used to run the demo, so nothing is recorded.
+        await asyncio.gather(
+            session.start(agent=CrmGuide(language), room=ctx.room, record=False), view.start(ctx.room)
+        )
+        reached("session started")
+        await notify({"type": "started", "seconds": SESSION_SECONDS})
+        session.say(language.greeting)
+        timer = asyncio.create_task(_end_on_time(ctx, session), name="session-timer")
+        await crm.sign_in(CRM_USERNAME, CRM_PASSWORD)
+        reached("CRM ready")
 
 
 async def _end_on_time(ctx: JobContext, session: AgentSession[GuideState]) -> None:

@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from crm import FIELDS, Crm, CrmError, Duplicate, Interrupted, Rejected, Saved, Verification
 from gate import ConfirmationGate, NotConfirmed
+from languages import DEFAULT, Language
 from prompt import INSTRUCTIONS
 
 logger = logging.getLogger("crm-guide")
@@ -54,8 +55,11 @@ Context = RunContext[GuideState]
 
 
 class CrmGuide(Agent):
-    def __init__(self) -> None:
-        super().__init__(instructions=INSTRUCTIONS)
+    def __init__(self, language: Language = DEFAULT) -> None:
+        super().__init__(
+            instructions=f"{INSTRUCTIONS}\nThe visitor chose {language.name}. Speak {language.name} "
+            "unless they switch to another language."
+        )
 
     @function_tool
     async def open_contacts(self, ctx: Context) -> str:
@@ -243,7 +247,9 @@ class CrmGuide(Agent):
                 "The browser step failed for a technical reason and it is unknown how far it got. "
                 "Do not say it succeeded. Apologise, and offer to check the screen or start again."
             ) from error
-        logger.info("%s took %.1fs", ctx.function_call.name, time.monotonic() - started)
+        # Only the kind of result: what the visitor said does not belong in the logs.
+        kind = "stopped by the visitor" if result.startswith("INTERRUPTED") else "finished"
+        logger.info("%s %s after %.1fs", ctx.function_call.name, kind, time.monotonic() - started)
         return result
 
 

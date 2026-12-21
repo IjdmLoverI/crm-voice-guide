@@ -9,7 +9,7 @@ from scripted import ScriptedLLM, SilentTTS, call, say
 SURNAME = os.environ["E2E_SURNAME"]
 
 
-def build_session(state):
+def build_session(state, language):
     model = ScriptedLLM(
         call("open_contact_form", "Let me open the contact form."),
         call("fill_fields", "I am typing the name and the city.", fields=[

@@ -1,0 +1,29 @@
+# The real thing except for the CRM: LiveKit Cloud, real speech and the real Claude, with the agent
+# and the page on this machine. Needs a filled-in .env. Open http://localhost:3000 and talk.
+#   docker compose -f dev/compose.yml -f dev/cloud.yml up agent web
+services:
+  agent:
+    image: crm-voice-guide-agent
+    env_file: ../.env
+    environment:
+      CRM_URL: ${CRM_URL-http://espocrm}
+      CRM_USERNAME: ${CRM_USERNAME-admin}
+      CRM_PASSWORD: ${CRM_PASSWORD-devadmin}
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes: ["../agent:/app:ro"]
+    depends_on: [espocrm]
+    mem_limit: 2g
+  web:
+    image: mcr.microsoft.com/playwright:v1.60.0-noble
+    command: node dev-server.js
+    working_dir: /web
+    env_file: ../.env
+    volumes: ["../web:/web:ro"]
+    ports: ["127.0.0.1:3000:3000"]
+    mem_limit: 256m
+  visitor:
+    image: mcr.microsoft.com/playwright:v1.60.0-noble
+    network_mode: service:web
+    volumes: ["../tests:/tests:ro", "../probe:/web-tests", "../probe/out:/out"]
+    profiles: [visitor]
+    mem_limit: 1g

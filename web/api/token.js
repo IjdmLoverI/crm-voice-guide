@@ -8,7 +8,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Use POST." });
   }
   try {
-    const ticket = await createRoom(process.env);
+    const ticket = await createRoom(process.env, req.query?.language);
     if (!ticket) {
       return res.status(503).json({ error: "All guides are busy right now. Please try again in a few minutes." });
     }
