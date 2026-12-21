@@ -128,12 +128,19 @@ class Crm:
         await checkpoint()
         await self._leave_form()
 
-    async def _leave_form(self) -> None:
-        """Close an open form or dialog without saving."""
+    async def is_asking_about_duplicate(self) -> bool:
+        return await self.page.locator('.modal.in button[data-name="save"]').is_visible()
+
+    async def close_duplicate_warning(self) -> None:
+        """Go back to the form behind the warning. The typed values stay."""
         dialog = self.page.locator('.modal.in button[data-name="cancel"]')
         if await dialog.is_visible():
             await dialog.click()
             await dialog.wait_for(state="hidden")
+
+    async def _leave_form(self) -> None:
+        """Close an open form or dialog without saving."""
+        await self.close_duplicate_warning()
         if not await self.is_editing():
             return
         cancel = self.page.locator(
@@ -220,9 +227,9 @@ class Crm:
         return await self._submit(lambda: self._click(button, checkpoint))
 
     async def confirm_duplicate(self) -> Saved | Rejected | Duplicate:
-        button = self.page.locator('.modal.in button[data-name="save"]')
-        if not await button.is_visible():
+        if not await self.is_asking_about_duplicate():
             raise CrmError("The CRM is not asking about a duplicate right now.")
+        button = self.page.locator('.modal.in button[data-name="save"]')
         return await self._submit(lambda: self._click(button, _never))
 
     async def _submit(self, press: Callable[[], Awaitable[None]]) -> Saved | Rejected | Duplicate:

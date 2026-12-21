@@ -25,6 +25,7 @@ FieldName = Literal[
     "country", "description",
 ]
 SETTLE_SECONDS = 1.2
+LONGEST_HOLD_SECONDS = 8.0
 
 
 class FieldValue(BaseModel):
@@ -61,6 +62,11 @@ class CrmGuide(Agent):
         """Go to the Contacts list, where every contact in the CRM lives."""
 
         async def work(crm: Crm, checkpoint: Any) -> str:
+            if await crm.is_editing() and (values := await crm.read_form()):
+                raise CrmError(
+                    f"Not opened: the form on the screen holds {_show(values)}, and leaving would "
+                    "lose it. Ask the visitor. If they agree to drop it, call discard_form first."
+                )
             await crm.open_contacts(checkpoint)
             return "The Contacts list is on the screen."
 
@@ -90,6 +96,11 @@ class CrmGuide(Agent):
         entered: dict[str, str] = {}
 
         async def work(crm: Crm, checkpoint: Any) -> str:
+            if await crm.is_asking_about_duplicate():
+                # "No, change the name" is an answer to the warning too: back to the form behind it.
+                await checkpoint()
+                await crm.close_duplicate_warning()
+                ctx.userdata.duplicate_asked_at_turn = None
             for item in fields:
                 entered[item.field] = await crm.set_field(item.field, item.value, checkpoint)
             return f"Entered and checked on the page: {_show(entered)}."
@@ -117,6 +128,10 @@ class CrmGuide(Agent):
         """Press Save, then reload the record and check it. Only after the visitor agreed."""
 
         async def work(crm: Crm, checkpoint: Any) -> str:
+            if await crm.is_asking_about_duplicate():
+                raise CrmError(
+                    "Not saved. The duplicate warning is still open: call answer_duplicate_warning."
+                )
             values = await crm.read_form()
             ctx.userdata.gate.check(values)
             outcome = await crm.save(checkpoint)
@@ -232,9 +247,11 @@ async def _wait_while_visitor_speaks(ctx: Context, state: GuideState) -> None:
 
     Speech counts as an interruption only once it is recognised as words. Until then the visitor
     would watch the guide type on over their "wait!", so typing pauses at the first sound and
-    continues shortly after if it was only a cough.
+    continues shortly after if it was only a cough. A noisy room can look like endless speech, so
+    the hold has a limit.
     """
-    while not ctx.speech_handle.interrupted and (
+    give_up_at = time.monotonic() + LONGEST_HOLD_SECONDS
+    while time.monotonic() < give_up_at and not ctx.speech_handle.interrupted and (
         ctx.session.user_state == "speaking"
         or time.monotonic() - state.visitor_quiet_since < SETTLE_SECONDS
     ):
