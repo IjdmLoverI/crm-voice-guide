@@ -15,7 +15,7 @@ p { margin: 0; }
 #status[data-state="listening"]::before { background: #1f9d6b; }
 #status[data-state="thinking"]::before, #status[data-state="connecting"]::before { background: #c98a16; }
 #status[data-state="speaking"]::before { background: #2c6fbf; }
-main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding: 0 20px 20px; min-height: 0; align-items: start; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding: 0 20px 20px; min-height: 0; align-items: start; align-content: start; }
 .stage { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; aspect-ratio: 16 / 10; max-height: calc(100dvh - 80px); }
 video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .intro { height: 100%; overflow: auto; display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: clamp(20px, 5vw, 64px); }

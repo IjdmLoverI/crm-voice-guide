@@ -175,7 +175,8 @@ function setLive(live, withMicrophone) {
   $("mute").disabled = !(live && withMicrophone);
   $("mute").textContent = "Mute";
   $("mute").setAttribute("aria-pressed", "false");
-  if (live) $("text").focus();
+  // On a phone, focusing the field would cover the live view with the keyboard.
+  if (live && !withMicrophone && matchMedia("(pointer: fine)").matches) $("text").focus();
 }
 
 function setBusy(busy) {
