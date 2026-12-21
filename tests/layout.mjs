@@ -1,7 +1,9 @@
-// The page at ten window sizes, before a call and with the live view on. Run with dev/layout.sh.
+// The page at many window sizes, before a call and with the live view on. Run with dev/layout.sh.
 import { chromium } from "playwright";
 
-const sizes = [[320, 640], [390, 844], [600, 900], [768, 1024], [901, 700], [962, 962], [1024, 768], [1101, 800], [1366, 768], [1920, 1080]];
+// The last four are a laptop and a large monitor with the page zoomed to 125-200%.
+const sizes = [[320, 640], [390, 844], [600, 900], [768, 1024], [901, 700], [962, 962], [1024, 768], [1101, 800], [1366, 768], [1920, 1080],
+  [1093, 526], [911, 438], [1536, 742], [960, 464]];
 const browser = await chromium.launch();
 const problems = [];
 
