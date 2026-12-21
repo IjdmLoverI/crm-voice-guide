@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice guide for EspoCRM</title>
+  <meta name="description" content="Talk to an AI guide that creates a contact in EspoCRM's public demo while you watch.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Voice guide for EspoCRM</h1>
+    <p id="status" role="status" data-state="idle">Not started</p>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="Live view of EspoCRM">
+      <video id="view" autoplay playsinline muted hidden></video>
+      <div id="intro" class="intro">
+        <h2>Create a contact in EspoCRM by talking</h2>
+        <p>The guide opens EspoCRM's public demo in a real browser, fills in the form while you watch, and checks the saved record. Interrupt it or change your mind at any time.</p>
+        <div class="actions">
+          <button id="start-voice" class="primary">Start with microphone</button>
+          <button id="start-text">Start without microphone</button>
+        </div>
+        <p id="error" class="error" role="alert" hidden></p>
+        <p class="notice">You are talking to an AI. LiveKit, its speech providers and Anthropic process your voice and text to run the demo. The CRM is public, so please use an invented person, not real contact details.</p>
+      </div>
+      <a id="record" class="record" target="_blank" rel="noopener" hidden>Open the saved contact in EspoCRM</a>
+    </section>
+
+    <aside aria-label="Conversation">
+      <ol id="log" aria-live="polite">
+        <li class="hint">Things to try: “Create a contact called Maya Stone.” Then, while it types: “Wait, it's Mia, not Maya.”</li>
+      </ol>
+      <form id="composer">
+        <label class="visually-hidden" for="text">Message to the guide</label>
+        <input id="text" autocomplete="off" maxlength="500" placeholder="Or type here" disabled>
+        <button id="send" disabled>Send</button>
+      </form>
+      <div class="controls">
+        <button id="mute" disabled aria-pressed="false">Mute</button>
+        <button id="end" disabled>End</button>
+        <span id="time"></span>
+      </div>
+    </aside>
+  </main>
+  <div id="audio" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

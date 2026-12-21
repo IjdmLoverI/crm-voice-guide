@@ -1,0 +1,16 @@
+{
+  "name": "crm-voice-guide-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/app.js --bundle --minify --format=esm --target=es2022 --outfile=public/app.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "livekit-client": "2.26.3",
+    "livekit-server-sdk": "2.21.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

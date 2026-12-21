@@ -1,0 +1,5 @@
+livekit-agents==1.9.6
+livekit-plugins-anthropic==1.9.6
+livekit-plugins-silero==1.9.6
+pillow==13.0.0
+playwright==1.66.1

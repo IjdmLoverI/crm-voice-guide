@@ -1,0 +1,32 @@
+"""The real worker with a scripted model and no speech services, for the end-to-end test."""
+
+import os
+
+import main
+from livekit.agents import AgentSession, cli
+from scripted import ScriptedLLM, call, say
+
+SURNAME = os.environ["E2E_SURNAME"]
+
+
+def build_session(state):
+    model = ScriptedLLM(
+        call("open_contact_form", "Let me open the contact form."),
+        call("fill_fields", "I am typing the name and the city.", fields=[
+            {"field": "first_name", "value": "Maya"},
+            {"field": "last_name", "value": SURNAME},
+            {"field": "phone", "value": "+44 20 7946 0018"},
+            {"field": "city", "value": "Bristol"},
+        ]),
+        call("read_back_form"),
+        say("The form says Maya, from Bristol. Shall I save it?"),
+        call("save_contact", "Saving now."),
+        say("The contact is saved and checked."),
+    )
+    return AgentSession(llm=model, vad=None, userdata=state, max_tool_steps=8)
+
+
+main.build_session = build_session
+
+if __name__ == "__main__":
+    cli.run_app(main.server)

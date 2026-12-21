@@ -1,0 +1,28 @@
+# Local EspoCRM for tests. Never point the test suite at the public demo.
+name: crm-voice-guide-dev
+services:
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: devroot
+      MARIADB_DATABASE: espocrm
+      MARIADB_USER: espocrm
+      MARIADB_PASSWORD: devpass
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 30
+    mem_limit: 512m
+  espocrm:
+    image: espocrm/espocrm:latest
+    environment:
+      ESPOCRM_DATABASE_HOST: db
+      ESPOCRM_DATABASE_USER: espocrm
+      ESPOCRM_DATABASE_PASSWORD: devpass
+      ESPOCRM_ADMIN_USERNAME: admin
+      ESPOCRM_ADMIN_PASSWORD: devadmin
+      ESPOCRM_SITE_URL: http://espocrm
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 768m

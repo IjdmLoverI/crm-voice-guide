@@ -1,0 +1,35 @@
+# Everything between a visitor's browser and the CRM, on one machine and without outside services.
+# Add to dev/compose.yml: docker compose -f dev/compose.yml -f dev/e2e.yml up
+services:
+  livekit:
+    image: livekit/livekit-server:latest
+    command: --dev --bind 0.0.0.0 --node-ip ${LIVEKIT_NODE_IP:-172.31.77.10}
+    networks: { default: { ipv4_address: 172.31.77.10 } }
+    mem_limit: 256m
+  agent:
+    image: ${TEST_IMAGE:-crm-voice-guide-test}
+    command: python /tests/e2e_agent.py start
+    environment: &livekit
+      LIVEKIT_URL: ws://172.31.77.10:7880
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: secret
+      CRM_URL: http://espocrm
+      CRM_USERNAME: admin
+      CRM_PASSWORD: devadmin
+      E2E_SURNAME: ${E2E_SURNAME:-Endtoend}
+      PYTHONPATH: /app:/tests
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes: ["../agent:/app:ro", "../tests:/tests:ro"]
+    depends_on: [livekit, espocrm]
+    mem_limit: 2g
+  web:
+    image: mcr.microsoft.com/playwright:v1.60.0-noble
+    command: node dev-server.js
+    working_dir: /web
+    environment: *livekit
+    volumes: ["../web:/web:ro"]
+    depends_on: [livekit]
+    mem_limit: 256m
+networks:
+  default:
+    ipam: { config: [{ subnet: 172.31.77.0/24 }] }

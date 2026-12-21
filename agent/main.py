@@ -1,0 +1,146 @@
+"""Entry point: one job is one visitor, one browser and one conversation."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import time
+from typing import Any
+
+from livekit.agents import (
+    AgentServer,
+    AgentSession,
+    ConversationItemAddedEvent,
+    ErrorEvent,
+    JobContext,
+    UserStateChangedEvent,
+    cli,
+    inference,
+)
+from livekit.plugins import anthropic
+from livekit.plugins.anthropic import llm as anthropic_llm
+from playwright.async_api import async_playwright
+
+from crm import Crm
+from guide import CrmGuide, GuideState
+from prompt import GREETING
+from view import LiveView
+
+logger = logging.getLogger("crm-guide")
+
+CRM_URL = os.environ.get("CRM_URL", "https://demo.us.espocrm.com")
+CRM_USERNAME = os.environ.get("CRM_USERNAME", "")
+CRM_PASSWORD = os.environ.get("CRM_PASSWORD", "")
+MODEL = os.environ.get("CLAUDE_MODEL", "claude-opus-5-5")
+EFFORT = os.environ.get("CLAUDE_EFFORT", "low")
+STT_MODEL = os.environ.get("STT_MODEL", "deepgram/nova-3:multi")
+TTS_MODEL = os.environ.get("TTS_MODEL", "cartesia/sonic-3.6")
+SESSION_SECONDS = int(os.environ.get("SESSION_SECONDS", "360"))
+WARNING_SECONDS = 45
+WIDTH, HEIGHT = 1280, 800
+
+# livekit-plugins-anthropic 1.9.6 knows that Claude 4.6 rejects a conversation ending with an
+# assistant message, but not that the newer models do too. Without this, a reply that follows
+# the guide's own words (the time warning, for example) fails with a 400.
+anthropic_llm._NO_PREFILL_PATTERNS += ("claude-opus-5", "claude-sonnet-5", "claude-haiku-5")
+
+server = AgentServer()
+
+
+def build_llm() -> anthropic.LLM:
+    return anthropic.LLM(
+        model=MODEL,
+        effort=EFFORT,  # type: ignore[arg-type]
+        caching="ephemeral",
+        # Thinking counts towards the limit, so the plugin's default of 1024 could cut a reply off.
+        max_tokens=4096,
+    )
+
+
+def build_session(state: GuideState) -> AgentSession[GuideState]:
+    return AgentSession(
+        llm=build_llm(),
+        stt=inference.STT.from_model_string(STT_MODEL),
+        tts=inference.TTS.from_model_string(TTS_MODEL),
+        userdata=state,
+        max_tool_steps=8,
+    )
+
+
+def track_visitor(session: AgentSession[GuideState]) -> None:
+    """Tell the tools when the visitor speaks: for the save gate and for pausing the typing."""
+
+    @session.on("conversation_item_added")
+    def _on_item(event: ConversationItemAddedEvent) -> None:
+        if getattr(event.item, "role", None) == "user":
+            session.userdata.gate.user_spoke()
+
+    @session.on("user_state_changed")
+    def _on_state(event: UserStateChangedEvent) -> None:
+        if event.old_state == "speaking":
+            session.userdata.visitor_quiet_since = time.monotonic()
+
+
+@server.rtc_session(agent_name="crm-guide")
+async def visit(ctx: JobContext) -> None:
+    await ctx.connect()
+
+    async def notify(event: dict[str, Any]) -> None:
+        await ctx.room.local_participant.publish_data(json.dumps(event), topic="guide")
+
+    playwright = await async_playwright().start()
+    browser = await playwright.chromium.launch(args=["--disable-dev-shm-usage"])
+    page = await browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+    view = LiveView(page, WIDTH, HEIGHT)
+    timer: asyncio.Task[None] | None = None
+
+    async def clean_up() -> None:
+        if timer:
+            timer.cancel()
+        await view.aclose()
+        await browser.close()
+        await playwright.stop()
+
+    ctx.add_shutdown_callback(clean_up)
+    await view.start(ctx.room)
+
+    crm = Crm(page, CRM_URL)
+    try:
+        await crm.sign_in(CRM_USERNAME, CRM_PASSWORD)
+    except Exception:
+        logger.exception("the CRM did not open")
+        await notify({"type": "error", "message": "EspoCRM's demo did not open. Please try again later."})
+        ctx.shutdown("crm unavailable")
+        return
+
+    session = build_session(GuideState(crm=crm, notify=notify))
+    track_visitor(session)
+
+    @session.on("error")
+    def _on_error(event: ErrorEvent) -> None:
+        logger.error("session error from %s: %s", type(event.source).__name__, event.error)
+        if not getattr(event.error, "recoverable", False):
+            message = "A speech or AI service stopped answering. Please start a new session."
+            asyncio.ensure_future(notify({"type": "error", "message": message}))
+
+    await session.start(agent=CrmGuide(), room=ctx.room)
+    await notify({"type": "started", "seconds": SESSION_SECONDS})
+    session.say(GREETING)
+
+    timer = asyncio.create_task(_end_on_time(ctx, session), name="session-timer")
+
+
+async def _end_on_time(ctx: JobContext, session: AgentSession[GuideState]) -> None:
+    await asyncio.sleep(SESSION_SECONDS - WARNING_SECONDS)
+    session.generate_reply(
+        instructions="Tell the visitor in one sentence that this demo ends in about 45 seconds."
+    )
+    await asyncio.sleep(WARNING_SECONDS)
+    await ctx.delete_room()
+    ctx.shutdown("time limit")
+
+
+if __name__ == "__main__":
+    cli.run_app(server)
