@@ -49,6 +49,7 @@ class GuideState:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     visitor_quiet_since: float = float("-inf")
     duplicate_asked_at_turn: int | None = None
+    ending: bool = False
 
 
 Context = RunContext[GuideState]

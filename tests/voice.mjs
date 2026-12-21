@@ -1,4 +1,4 @@
-// A visitor who really talks: recorded sentences go in through the microphone, the guide's voice
+// A visitor who really talks: generated sentences go in through the microphone, the guide's voice
 // comes back, and the visitor interrupts while the guide is typing. Uses LiveKit Cloud and Claude.
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";

@@ -9,11 +9,15 @@ const LABELS = {
   speaking: "Speaking",
   idle: "Not started",
   ended: "Ended",
+  waking: "Waking up the guide. This can take 20 seconds…",
 };
+const WAKING_AFTER = 6_000;
+const GIVE_UP_AFTER = 45_000;
 
 let room = null;
 let deadline = null;
 let clock = null;
+let waiting = [];
 let lines = new Map();
 
 $("start-voice").addEventListener("click", () => start(true));
@@ -38,7 +42,10 @@ async function start(withMicrophone) {
       microphone = await createLocalAudioTrack({ echoCancellation: true, noiseSuppression: true, autoGainControl: true })
         .catch(explainMicrophone);
     }
-    const response = await fetch(`/api/token?language=${$("language").value}`, { method: "POST" });
+    const response = await fetch(`/api/token?language=${$("language").value}`, {
+      method: "POST",
+      headers: { "X-Demo-Code": new URLSearchParams(location.search).get("code") ?? "" },
+    });
     const ticket = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(ticket.error ?? "The demo could not start. Please try again.");
 
@@ -48,7 +55,7 @@ async function start(withMicrophone) {
     await next.startAudio().catch(() => {});
     room = next;
     setLive(true, withMicrophone);
-    setStatus("initializing");
+    if ($("view").hidden) waitForGuide(next);
   } catch (error) {
     microphone?.stop();
     await next.disconnect().catch(() => {});
@@ -57,6 +64,23 @@ async function start(withMicrophone) {
   } finally {
     setBusy(false);
   }
+}
+
+/** A guide that has been asleep needs a moment, and one that never comes must not leave a dead page. */
+function waitForGuide(target) {
+  setStatus("initializing");
+  waiting = [
+    setTimeout(() => setStatus("waking"), WAKING_AFTER),
+    setTimeout(async () => {
+      await target.disconnect();
+      showError("The guide did not answer. Please try again in a minute.");
+    }, GIVE_UP_AFTER),
+  ];
+}
+
+function stopWaiting() {
+  waiting.forEach(clearTimeout);
+  waiting = [];
 }
 
 function explainMicrophone(error) {
@@ -69,6 +93,7 @@ function explainMicrophone(error) {
 function listen(target) {
   target.on(RoomEvent.TrackSubscribed, (track) => {
     if (track.kind === Track.Kind.Video) {
+      stopWaiting();
       track.attach($("view"));
       $("view").hidden = false;
       $("intro").hidden = true;
@@ -158,6 +183,7 @@ async function toggleMute() {
 
 function finish(target) {
   if (room !== target) return;
+  stopWaiting();
   room = null;
   clearInterval(clock);
   clock = null;

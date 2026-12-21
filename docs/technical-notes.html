@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Voice guide for EspoCRM: technical notes</title>
+<style>
+  @page { size: A4; margin: 15mm 17mm 14mm; }
+  body { margin: 0; font: 10pt/1.42 "Liberation Sans", Arial, sans-serif; color: #17221f; }
+  h1 { font-size: 18pt; line-height: 1.2; margin: 0 0 2mm; }
+  h2 { font-size: 11.5pt; margin: 4.6mm 0 1.3mm; color: #0c6b58; break-after: avoid; }
+  p { margin: 0 0 2mm; }
+  .lead { color: #4b5a56; margin-bottom: 3mm; }
+  ul, ol { margin: 0 0 2mm; padding-left: 5mm; }
+  li { margin-bottom: 1mm; }
+  code { font: 9pt "Liberation Mono", monospace; white-space: nowrap; }
+  a { color: #0c6b58; }
+  table { width: 100%; border-collapse: collapse; margin: 1mm 0 2.5mm; }
+  th, td { text-align: left; vertical-align: top; padding: 1.2mm 2.5mm 1.2mm 0; border-bottom: .3mm solid #d5dedb; }
+  th { font-weight: bold; }
+  td:first-child { white-space: nowrap; }
+</style>
+</head>
+<body>
+<h1>Voice guide for EspoCRM</h1>
+<p class="lead">Technical notes by Kyrylo Buchynskyi, December 2026. Code: github.com/IjdmLoverI/crm-voice-guide</p>
+
+<p>The workflow is creating a contact: open Contacts, open the form, fill it in, read it back, save, show the saved record, and correct it if needed. I kept to one workflow so that it could survive being interrupted, corrected and tested.</p>
+
+<h2>Stack</h2>
+<table>
+  <tr><th>Part</th><th>Choice</th><th>Why</th></tr>
+  <tr><td>Voice session</td><td>LiveKit Agents (Python)</td><td>Turn-taking and interruptions are the hard part of voice, and it handles both.</td></tr>
+  <tr><td>Decisions</td><td>Claude Opus 5.5, low effort, cached prompt</td><td>Reliable tool calls. Low effort keeps the wait short.</td></tr>
+  <tr><td>Speech</td><td>Deepgram Nova-3, Cartesia Sonic</td><td>One listening model per language. A multilingual one heard "Please add a contact" as "Who's out of contact?".</td></tr>
+  <tr><td>Browser</td><td>Playwright, headless Chromium</td><td>EspoCRM refuses to be framed, so the browser runs next to the agent. Chrome's screencast is published as a screen-share track and sends a frame only when the page changes.</td></tr>
+</table>
+
+<h2>How the agent reads and drives the interface</h2>
+<p>Claude does not see the page and does not click. It chooses one of eight tools, such as <code>fill_fields</code>, <code>read_back_form</code> or <code>save_contact</code>. Code does the clicking, using EspoCRM's own field names (<code>data-name="lastName"</code>), which do not depend on the language or the styling. I chose this over letting the model look at screenshots because each step is faster and its result can be checked exactly. The price is that another product needs its own small driver.</p>
+<p>A tool never answers with what it tried to do, only with what the page shows afterwards. After typing, it reads the field again. A pointer and an outline drawn over the page show which field the guide is working on. The guide says one short sentence and starts the step in the same turn, so voice and screen stay together.</p>
+
+<h2>When the visitor interrupts</h2>
+<ol>
+  <li>Between keystrokes, the tool asks: is the visitor speaking? If so, typing holds still at once.</li>
+  <li>If the sound becomes words, the step stops and the half-typed field returns to its previous value. If it was a cough, typing continues.</li>
+  <li>Claude receives a plain report, for example: <em>INTERRUPTED. Entered: first name. Not entered: last name, city.</em> It continues from what is true, not from its plan.</li>
+</ol>
+<p>Save is different: it can be stopped before the click but not after it. From then on the only honest thing is to wait and report what happened.</p>
+
+<h2>Three rules that live in code, not in the prompt</h2>
+<ul>
+  <li><strong>No save without an answer.</strong> <code>save_contact</code> refuses unless the form was read back, has not changed since, and the visitor has said something after that. Claude still judges whether the answer was a yes.</li>
+  <li><strong>"Saved" is checked.</strong> The agent waits for the server's reply, reloads the record and compares every field. Any difference is reported as "saved, but not as entered".</li>
+  <li><strong>Unknown is not success.</strong> If the browser or the server fails, the tool says that the result is unknown and that Claude must not call it done.</li>
+</ul>
+
+<h2>What went wrong on the way</h2>
+<ul>
+  <li><strong>The phone number vanished.</strong> EspoCRM silently ignores a number typed key by key with a "+", and saved the contact without it. The re-read after typing now catches such cases, and the number is entered in one go.</li>
+  <li><strong>"Saved" came too early.</strong> After an edit, the page looks saved before the server has the change. Reloading at that moment cancelled the request and lost the correction. A test found this, and the agent now waits for the server.</li>
+  <li><strong>It asked twice.</strong> The first version read the form back only after "save it", so one contact needed two confirmations. It now reads back right after typing, and one yes is enough.</li>
+  <li><strong>Used tickets worked again.</strong> The visitor's token could call a second guide after the visit ended, around every limit. Now only the server can call a guide.</li>
+</ul>
+
+<h2>How it was tested</h2>
+<p>The tools run against a private EspoCRM in Docker, never the public demo. Scripted conversations replace Claude to test exact moments, such as an interruption in the middle of a word, a lost connection or a duplicate contact. Ten more conversations run with the real Claude in text, and one runs with computer-generated speech through the whole system, including an interruption while the guide is typing.</p>
+<table>
+  <tr><th>Measured</th><th>Result</th></tr>
+  <tr><td>First word after pressing Start</td><td>about 4 seconds with the agent already running; waking a sleeping agent takes longer</td></tr>
+  <tr><td>Answer after the visitor stops speaking</td><td>1.8 to 3.0 seconds over four spoken test conversations</td></tr>
+  <tr><td>Claude cost of a short visit</td><td>about 2.5 US cents, at list prices</td></tr>
+</table>
+
+<h2>Where it still falls short</h2>
+<ul>
+  <li>Two seconds is noticeable. The next thing I would try is a faster model for simple turns, compared on the same ten conversations.</li>
+  <li>The next step starts only when the current sentence has been spoken, so a long sentence delays the screen. For now the guide is told to keep it to ten words.</li>
+  <li>It knows one form. For a real product I would generate the driver from a recorded walkthrough and test it against the live page every day, because a renamed field would break it.</li>
+  <li>Very noisy rooms can hold the typing for up to eight seconds before it continues.</li>
+</ul>
+<p>Most of the code was written with Claude Code, an AI coding assistant, under my direction. I tested the guide by voice myself.</p>
+</body>
+</html>

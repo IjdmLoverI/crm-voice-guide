@@ -1,20 +1,20 @@
 """The real worker with a scripted model and no speech services, for the end-to-end test."""
 
-import os
+import uuid
 
 import main
 from livekit.agents import AgentSession, cli
 from scripted import ScriptedLLM, SilentTTS, call, say
 
-SURNAME = os.environ["E2E_SURNAME"]
 
 
 def build_session(state, language):
+    surname = "E2e" + uuid.uuid4().hex[:8]
     model = ScriptedLLM(
         call("open_contact_form", "Let me open the contact form."),
         call("fill_fields", "I am typing the name and the city.", fields=[
             {"field": "first_name", "value": "Maya"},
-            {"field": "last_name", "value": SURNAME},
+            {"field": "last_name", "value": surname},
             {"field": "phone", "value": "+44 20 7946 0018"},
             {"field": "city", "value": "Bristol"},
         ]),

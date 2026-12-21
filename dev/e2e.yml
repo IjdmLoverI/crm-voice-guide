@@ -15,12 +15,13 @@ services:
       CRM_URL: http://espocrm
       CRM_USERNAME: admin
       CRM_PASSWORD: devadmin
-      E2E_SURNAME: ${E2E_SURNAME:-Endtoend}
       PYTHONPATH: /app:/tests
       PYTHONDONTWRITEBYTECODE: "1"
     volumes: ["../agent:/app:ro", "../tests:/tests:ro"]
     depends_on: [livekit, espocrm]
-    mem_limit: 2g
+    # What LiveKit's documentation shows for one agent in its cloud: 2 CPUs and 4 GB.
+    cpus: 2
+    mem_limit: 4g
   web:
     image: mcr.microsoft.com/playwright:v1.60.0-noble
     command: node dev-server.js
