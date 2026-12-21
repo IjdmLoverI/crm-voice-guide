@@ -133,10 +133,7 @@ class Crm:
 
     async def close_duplicate_warning(self) -> None:
         """Go back to the form behind the warning. The typed values stay."""
-        dialog = self.page.locator('.modal.in button[data-name="cancel"]')
-        if await dialog.is_visible():
-            await dialog.click()
-            await dialog.wait_for(state="hidden")
+        await self.dismiss_duplicate()
 
     async def _leave_form(self) -> None:
         """Close an open form or dialog without saving."""
@@ -231,6 +228,13 @@ class Crm:
             raise CrmError("The CRM is not asking about a duplicate right now.")
         button = self.page.locator('.modal.in button[data-name="save"]')
         return await self._submit(lambda: self._click(button, _never))
+
+    async def dismiss_duplicate(self) -> None:
+        """Close the duplicate warning, if there is one, and go back to the filled-in form."""
+        cancel = self.page.locator('.modal.in button[data-name="cancel"]')
+        if await cancel.is_visible():
+            await cancel.click()
+            await cancel.wait_for(state="hidden")
 
     async def _submit(self, press: Callable[[], Awaitable[None]]) -> Saved | Rejected | Duplicate:
         # Error bubbles from an earlier attempt stay on the page for a while. Mark them, so that

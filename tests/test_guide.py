@@ -125,6 +125,26 @@ async def test_interrupted_while_typing_then_corrected(crm, surname):
         assert await crm.read_form() == {"first_name": "Mia", "last_name": surname}
 
 
+async def test_a_read_back_cut_off_by_the_visitor_does_not_count(crm, surname):
+    """Claude often calls fill_fields and read_back_form together. Stopping the first stops both."""
+    both = fill(last_name=surname, first_name="Maximiliana Alexandria")
+    both["calls"].append(("read_back_form", {}))
+    async with Conversation(
+        crm, call("open_contact_form"), both, call("save_contact"), say("Shall I read it to you?")
+    ) as talk:
+        first = asyncio.create_task(talk.visitor(f"Add Maximiliana Alexandria {surname}"))
+
+        async def typing():
+            return await crm.is_editing() and len(await crm.read_field("first_name")) > 3
+
+        await wait_for(typing)
+        await talk.session.interrupt()
+        await asyncio.gather(first, return_exceptions=True)
+        await talk.visitor("Stop, one second")
+        assert "has not heard the form" in talk.results()[-1]
+        assert await crm.is_editing() and talk.events == []
+
+
 async def test_corrected_after_saving(crm, surname):
     async with Conversation(
         crm,
@@ -172,6 +192,7 @@ async def test_a_duplicate_waits_for_the_visitors_decision(crm, surname):
         await talk.visitor("No, leave it")
         assert "No second contact was created" in talk.results()[-1]
         assert talk.events == []
+        assert await crm.read_form() == {"last_name": surname}, "the values must survive"
 
 
 async def test_a_refused_form_is_not_called_saved(crm):

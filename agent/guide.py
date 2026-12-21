@@ -115,8 +115,10 @@ class CrmGuide(Agent):
     async def read_back_form(self, ctx: Context) -> str:
         """Read what the open form holds right now. Needed before every save."""
 
-        async def work(crm: Crm, _checkpoint: Any) -> str:
+        async def work(crm: Crm, checkpoint: Any) -> str:
             values = await crm.read_form()
+            # After an interruption the values will not be spoken, so they do not count as heard.
+            await checkpoint()
             ctx.userdata.gate.reviewed(values)
             missing = "" if "last_name" in values else " The required last name is missing."
             return f"The form holds {_show(values)}.{missing} Say these values and ask whether to save."
@@ -144,7 +146,7 @@ class CrmGuide(Agent):
         """Answer the CRM's warning that a similar contact already exists, as the visitor decided.
 
         Args:
-            create_anyway: True to save a second contact, False to go back without saving.
+            create_anyway: True to save a second contact, False to go back to the filled-in form.
         """
 
         async def work(crm: Crm, _checkpoint: Any) -> str:
@@ -154,10 +156,13 @@ class CrmGuide(Agent):
             if state.gate.user_turns <= state.duplicate_asked_at_turn:
                 raise NotConfirmed("Tell the visitor about the similar contact and wait for an answer.")
             if not create_anyway:
-                await crm.discard()
+                await crm.dismiss_duplicate()
                 state.duplicate_asked_at_turn = None
                 state.gate.reset()
-                return "The form was closed. No second contact was created."
+                return (
+                    "No second contact was created. The form is still open with its values. If the "
+                    "visitor wants to change something, do it now. If they are done, call discard_form."
+                )
             values = await crm.read_form()
             state.duplicate_asked_at_turn = None
             return await self._report_save(ctx, await crm.confirm_duplicate(), values)

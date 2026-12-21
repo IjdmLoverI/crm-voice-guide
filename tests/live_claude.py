@@ -73,7 +73,7 @@ class Talk:
 
 @scenario
 async def full_path(talk):
-    await talk.tell(f"Hi! Create a contact for Maya {talk.surname}, maya@example.com, phone +44 20 7946 0018.")
+    await talk.tell(f"Hi! Create a contact for Maya {talk.surname}, {talk.surname.lower()}@example.com, phone +44 20 7946 0018.")
     assert talk.saved == [], "saved without asking"
     await talk.tell("Yes, please save it.")
     assert len(talk.saved) == 1 and await talk.record() == f"Maya {talk.surname}"
@@ -153,7 +153,23 @@ async def duplicate(talk):
     await talk.tell("Yes, save it.")
     assert talk.saved == [], "created a duplicate without asking"
     await talk.tell("Oh, she exists already? Then don't create another one.")
-    assert talk.saved == [] and not await talk.crm.is_editing()
+    assert talk.saved == []
+
+
+@scenario
+async def duplicate_then_other_email(talk):
+    email = f"{talk.surname.lower()}@example.com"
+    await talk.crm.open_new_contact()
+    await talk.crm.set_field("last_name", talk.surname + "First")
+    await talk.crm.set_field("email", email)
+    await talk.crm.save()
+    await talk.tell(f"Add Maya {talk.surname}, email {email}.")
+    await talk.tell("Yes, save it.")
+    assert talk.saved == []
+    await talk.tell(f"Ah, wrong email. Use other-{email} instead.")
+    if not talk.saved:
+        await talk.tell("Yes, save.")
+    assert len(talk.saved) == 1 and await talk.record() == f"Maya {talk.surname}"
 
 
 @scenario
