@@ -158,7 +158,7 @@ class Crm:
         target = self._input(name)
         before = await target.input_value()
         await checkpoint()
-        await self._point_at(self._cell(name))
+        await self._point_at(target)
         await target.click()
         try:
             if name == "phone":
@@ -259,7 +259,7 @@ class Crm:
             # After an edit the page looks saved before the server has the change. Leaving now would
             # cancel the request, so wait for the server's answer as well.
             await writes.settle()
-            await self.page.wait_for_url("**/#Contact/view/*")
+            await self.page.wait_for_url(re.compile(r"#Contact/view/\w+"))
             return Saved(self.page.url)
         texts = await bubble.all_inner_texts() or await alert.all_inner_texts()
         return Rejected([" ".join(text.split()) for text in texts] or ["The CRM refused the form."])

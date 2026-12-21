@@ -40,7 +40,7 @@ class LiveView:
             rtc.TrackPublishOptions(
                 source=rtc.TrackSource.SOURCE_SCREENSHARE,
                 simulcast=False,
-                video_encoding=rtc.VideoEncoding(max_framerate=12, max_bitrate=1_500_000),
+                video_encoding=rtc.VideoEncoding(max_framerate=12, max_bitrate=3_000_000),
             ),
         )
         self._cdp = await self._page.context.new_cdp_session(self._page)
@@ -88,4 +88,6 @@ def _decode(data: str, size: tuple[int, int]) -> rtc.VideoFrame:
     image = Image.open(io.BytesIO(base64.b64decode(data))).convert("RGBA")
     if image.size != size:
         image = image.resize(size)
-    return rtc.VideoFrame(*size, rtc.VideoBufferType.RGBA, image.tobytes())
+    frame = rtc.VideoFrame(*size, rtc.VideoBufferType.RGBA, image.tobytes())
+    # Converted here, in the worker thread, so that the audio loop never waits for a picture.
+    return frame.convert(rtc.VideoBufferType.I420)

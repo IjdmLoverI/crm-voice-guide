@@ -27,7 +27,7 @@
     pointAt(element) {
       if (!pointer?.isConnected) {
         outline = make({ border: "3px solid #e8590c", borderRadius: "8px" });
-        pointer = make({ width: "22px", height: "22px", background: "#e8590c", border: "2px solid #fff", borderRadius: "50% 50% 50% 0", transform: "rotate(90deg)", boxShadow: "0 1px 4px #0006" });
+        pointer = make({ width: "26px", height: "30px", background: "#e8590c", clipPath: "polygon(0 0, 0 82%, 24% 62%, 42% 100%, 60% 91%, 43% 55%, 74% 53%)" });
       }
       target = element;
       clearTimeout(frame);

@@ -78,6 +78,16 @@ async def test_interrupted_typing_restores_the_field(crm):
     assert await crm.read_field("first_name") == "Maya"
 
 
+async def test_saving_works_with_the_public_demos_address(crm, surname):
+    """The public demo keeps "?l=en_US" in the address after signing in."""
+    await crm.page.goto(crm.base_url + "/?l=en_US#Contact")
+    await fill(crm, last_name=surname)
+    form = await crm.read_form()
+    outcome = await crm.save()
+    assert isinstance(outcome, Saved) and "?l=en_US#Contact/view/" in outcome.url
+    assert (await crm.verify(form)).ok
+
+
 async def test_correction_before_saving(crm, surname):
     await fill(crm, first_name="Maya", last_name=surname)
     await crm.set_field("first_name", "Mia")

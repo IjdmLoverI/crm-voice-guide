@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from livekit.agents import (
@@ -46,7 +47,9 @@ WIDTH, HEIGHT = 1280, 800
 # the guide's own words (the time warning, for example) fails with a 400.
 anthropic_llm._NO_PREFILL_PATTERNS += ("claude-opus-5", "claude-sonnet-5", "claude-haiku-5")
 
-server = AgentServer()
+# Chromium belongs to the job, so a visit needs about 500 MB more than a voice-only agent. One warm
+# process is enough: the next one starts while the visitor hears the greeting.
+server = AgentServer(num_idle_processes=1, job_memory_warn_mb=1500)
 
 
 def build_llm() -> anthropic.LLM:
@@ -90,6 +93,19 @@ async def visit(ctx: JobContext) -> None:
     async def notify(event: dict[str, Any]) -> None:
         await ctx.room.local_participant.publish_data(json.dumps(event), topic="guide")
 
+    try:
+        await start_visit(ctx, notify)
+    except Exception:
+        # Without this the visitor would keep looking at a page that never answers.
+        logger.exception("the session could not start")
+        message = "The guide could not open EspoCRM. Please try again in a minute."
+        await notify({"type": "error", "message": message})
+        await asyncio.sleep(1)
+        await ctx.delete_room()
+        ctx.shutdown("could not start")
+
+
+async def start_visit(ctx: JobContext, notify: Callable[[dict[str, Any]], Awaitable[None]]) -> None:
     playwright = await async_playwright().start()
     browser = await playwright.chromium.launch(args=["--disable-dev-shm-usage"])
     page = await browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
@@ -107,13 +123,7 @@ async def visit(ctx: JobContext) -> None:
     await view.start(ctx.room)
 
     crm = Crm(page, CRM_URL)
-    try:
-        await crm.sign_in(CRM_USERNAME, CRM_PASSWORD)
-    except Exception:
-        logger.exception("the CRM did not open")
-        await notify({"type": "error", "message": "EspoCRM's demo did not open. Please try again later."})
-        ctx.shutdown("crm unavailable")
-        return
+    await crm.sign_in(CRM_USERNAME, CRM_PASSWORD)
 
     session = build_session(GuideState(crm=crm, notify=notify))
     track_visitor(session)

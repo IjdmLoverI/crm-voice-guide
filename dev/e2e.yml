@@ -3,14 +3,13 @@
 services:
   livekit:
     image: livekit/livekit-server:latest
-    command: --dev --bind 0.0.0.0 --node-ip ${LIVEKIT_NODE_IP:-172.31.77.10}
-    networks: { default: { ipv4_address: 172.31.77.10 } }
+    command: --dev --bind 0.0.0.0
     mem_limit: 256m
   agent:
     image: ${TEST_IMAGE:-crm-voice-guide-test}
     command: python /tests/e2e_agent.py start
     environment: &livekit
-      LIVEKIT_URL: ws://172.31.77.10:7880
+      LIVEKIT_URL: ws://livekit:7880
       LIVEKIT_API_KEY: devkey
       LIVEKIT_API_SECRET: secret
       CRM_URL: http://espocrm
@@ -30,6 +29,12 @@ services:
     volumes: ["../web:/web:ro"]
     depends_on: [livekit]
     mem_limit: 256m
-networks:
-  default:
-    ipam: { config: [{ subnet: 172.31.77.0/24 }] }
+  visitor:
+    image: mcr.microsoft.com/playwright:v1.60.0-noble
+    # In the web server's network namespace, so that the page is on localhost and counts as secure.
+    network_mode: service:web
+    command: sh -c "cp /tests/e2e.mjs /web-tests/ && cd /web-tests && node e2e.mjs"
+    volumes: ["../tests:/tests:ro", "../probe:/web-tests", "../probe/out:/out"]
+    depends_on: [web, agent]
+    profiles: [visitor]
+    mem_limit: 1g

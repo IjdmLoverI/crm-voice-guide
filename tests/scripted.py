@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable
 from typing import Any
 
-from livekit.agents import llm
+from livekit.agents import llm, tts
 from livekit.agents.types import DEFAULT_API_CONNECT_OPTIONS
 
 Step = dict[str, Any] | Callable[[llm.ChatContext], dict[str, Any]]
@@ -43,3 +43,27 @@ class _Stream(llm.LLMStream):
         ]
         delta = llm.ChoiceDelta(role="assistant", content=step["text"] or None, tool_calls=calls)
         self._event_ch.send_nowait(llm.ChatChunk(id="scripted", delta=delta))
+
+
+class SilentTTS(tts.TTS):
+    """Speaks in silence, but for as long as a real voice would need."""
+
+    RATE = 24000
+
+    def __init__(self) -> None:
+        super().__init__(
+            capabilities=tts.TTSCapabilities(streaming=False), sample_rate=self.RATE, num_channels=1
+        )
+
+    def synthesize(self, text, *, conn_options=DEFAULT_API_CONNECT_OPTIONS):
+        return _Silence(tts=self, input_text=text, conn_options=conn_options)
+
+
+class _Silence(tts.ChunkedStream):
+    async def _run(self, output_emitter: tts.AudioEmitter) -> None:
+        output_emitter.initialize(
+            request_id="silence", sample_rate=SilentTTS.RATE, num_channels=1, mime_type="audio/pcm"
+        )
+        seconds = max(0.3, len(self.input_text) / 16)
+        output_emitter.push(b"\0\0" * int(SilentTTS.RATE * seconds))
+        output_emitter.flush()

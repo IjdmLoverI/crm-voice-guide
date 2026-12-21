@@ -4,7 +4,7 @@ import os
 
 import main
 from livekit.agents import AgentSession, cli
-from scripted import ScriptedLLM, call, say
+from scripted import ScriptedLLM, SilentTTS, call, say
 
 SURNAME = os.environ["E2E_SURNAME"]
 
@@ -23,7 +23,7 @@ def build_session(state):
         call("save_contact", "Saving now."),
         say("The contact is saved and checked."),
     )
-    return AgentSession(llm=model, vad=None, userdata=state, max_tool_steps=8)
+    return AgentSession(llm=model, tts=SilentTTS(), vad=None, userdata=state, max_tool_steps=8)
 
 
 main.build_session = build_session
