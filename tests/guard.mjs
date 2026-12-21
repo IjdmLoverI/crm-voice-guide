@@ -33,7 +33,7 @@ await first.click("#send");
 const normal = await first.locator("#log li", { hasText: "Let me open" }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
 check("a normal message still works afterwards", normal);
 await first.click("#end");
-await first.waitForTimeout(4000);
+await first.waitForTimeout(2500);
 
 const again = await visitor();
 await again.route("**/api/token*", (route) => route.fulfill({ contentType: "application/json", body: ticket }));

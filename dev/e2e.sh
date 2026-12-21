@@ -14,7 +14,7 @@ for script in ${*:-e2e guard crowd}; do
   echo "== $script"
   run --profile visitor run --rm --no-deps visitor \
     sh -c "cp /tests/$script.mjs /web-tests/ && cd /web-tests && node $script.mjs" || code=1
-  echo "agent memory: $(docker stats --no-stream --format '{{.MemUsage}}' crm-voice-guide-dev-agent-1)"
+  echo "agent memory at its highest: $(run exec -T agent sh -c 'echo $(($(cat /sys/fs/cgroup/memory.peak) / 1048576))') MB"
 done
 run logs agent 2>&1 | grep -E '"level": "(ERROR|CRITICAL)"|full capacity' | cut -c1-400
 run stop -t 5 livekit agent web

@@ -29,4 +29,5 @@ def build_session(state, language):
 main.build_session = build_session
 
 if __name__ == "__main__":
+    main.warm_up()
     cli.run_app(main.server)

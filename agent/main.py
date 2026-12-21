@@ -6,13 +6,17 @@ import asyncio
 import json
 import logging
 import os
+import subprocess
+import sys
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from livekit import rtc
 from livekit.agents import (
     AgentServer,
     AgentSession,
+    CloseEvent,
     ConversationItemAddedEvent,
     ErrorEvent,
     JobContext,
@@ -50,7 +54,9 @@ anthropic_llm._NO_PREFILL_PATTERNS += ("claude-opus-5", "claude-sonnet-5", "clau
 
 # Chromium belongs to the job, so a visit needs about 500 MB more than a voice-only agent. One warm
 # process is enough: the next one starts while the visitor hears the greeting.
-server = AgentServer(num_idle_processes=1, job_memory_warn_mb=1500)
+# Starting a browser is a short burst of CPU that must not turn the next visitor away, so the agent
+# calls itself full later than the default of 0.7. The page already limits visitors at once.
+server = AgentServer(num_idle_processes=1, job_memory_warn_mb=1500, load_threshold=0.9)
 
 
 def build_llm() -> anthropic.LLM:
@@ -99,7 +105,10 @@ async def visit(ctx: JobContext) -> None:
     await ctx.connect()
 
     async def notify(event: dict[str, Any]) -> None:
-        await ctx.room.local_participant.publish_data(json.dumps(event), topic="guide")
+        try:
+            await ctx.room.local_participant.publish_data(json.dumps(event), topic="guide")
+        except rtc.PublishDataError:
+            logger.info("nobody is left to tell about %r", event["type"])
 
     try:
         await start_visit(ctx, notify)
@@ -151,6 +160,14 @@ async def start_visit(ctx: JobContext, notify: Notify) -> None:
             state.ending = True
             asyncio.ensure_future(_end(ctx, notify, "This session has reached its limit."))
 
+    @session.on("close")
+    def _on_close(_: CloseEvent) -> None:
+        # The visitor left. The room would stay open a little longer, with the guide and its browser
+        # in it, and the same ticket would open the door again.
+        if not state.ending:
+            state.ending = True
+            asyncio.ensure_future(_leave(ctx, "the visitor left"))
+
     @session.on("error")
     def _on_error(event: ErrorEvent) -> None:
         logger.error("session error from %s: %s", type(event.source).__name__, event.error)
@@ -174,28 +191,50 @@ async def start_visit(ctx: JobContext, notify: Notify) -> None:
             view.start(ctx.room),
         )
         reached("session started")
+        if state.ending:
+            return  # The visitor left while everything was starting.
         await notify({"type": "started", "seconds": SESSION_SECONDS})
         session.say(language.greeting)
-        timer = asyncio.create_task(_end_on_time(ctx, session, notify), name="session-timer")
+        timer = asyncio.create_task(_end_on_time(ctx, session), name="session-timer")
         await crm.sign_in(CRM_USERNAME, CRM_PASSWORD)
         reached("CRM ready")
 
 
-async def _end_on_time(ctx: JobContext, session: AgentSession[GuideState], notify: Notify) -> None:
+async def _end_on_time(ctx: JobContext, session: AgentSession[GuideState]) -> None:
     await asyncio.sleep(SESSION_SECONDS - WARNING_SECONDS)
     session.generate_reply(
         instructions="Tell the visitor in one sentence that this demo ends in about 45 seconds."
     )
     await asyncio.sleep(WARNING_SECONDS)
-    await _end(ctx, notify, "The time for this session is up.")
+    session.userdata.ending = True
+    await _end(ctx, session.userdata.notify, "The time for this session is up.")
 
 
 async def _end(ctx: JobContext, notify: Notify, message: str) -> None:
     await notify({"type": "error", "message": message})
     await asyncio.sleep(1)
+    await _leave(ctx, message)
+
+
+def warm_up() -> None:
+    """Start and close Chromium once, next to the agent.
+
+    The first start reads a few hundred megabytes from disk. After the agent has been asleep that
+    wait would fall on the first visitor, so it begins as soon as the agent does.
+    """
+    code = (
+        "from playwright.sync_api import sync_playwright as p\n"
+        "with p() as playwright: playwright.chromium.launch().close()"
+    )
+    subprocess.Popen([sys.executable, "-c", code], stderr=subprocess.DEVNULL)
+
+
+async def _leave(ctx: JobContext, reason: str) -> None:
     await ctx.delete_room()
-    ctx.shutdown(message)
+    ctx.shutdown(reason)
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["start"]:
+        warm_up()
     cli.run_app(server)

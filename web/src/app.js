@@ -12,7 +12,7 @@ const LABELS = {
   waking: "Waking up the guide. This can take 20 seconds…",
 };
 const WAKING_AFTER = 6_000;
-const GIVE_UP_AFTER = 45_000;
+const GIVE_UP_AFTER = 75_000;
 
 let room = null;
 let deadline = null;
