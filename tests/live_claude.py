@@ -199,7 +199,7 @@ async def main(wanted):
             try:
                 await function(talk)
                 print("PASS")
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001
                 failed.append(name)
                 print(f"FAIL {type(error).__name__}: {error}")
             for usage in talk.session.usage.model_usage:

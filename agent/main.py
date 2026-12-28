@@ -27,12 +27,13 @@ from livekit.agents import (
 )
 from livekit.plugins import anthropic
 from livekit.plugins.anthropic import llm as anthropic_llm
-from playwright.async_api import async_playwright
+from playwright.async_api import Browser, Playwright, async_playwright
 
 from crm import Crm
 from guide import CrmGuide, GuideState
 from languages import Language, from_metadata
 from limits import JOIN_SECONDS, MAX_TURNS, SESSION_SECONDS, WARNING_SECONDS, accept_text
+from tasks import spawn
 from view import LiveView
 
 logger = logging.getLogger("crm-guide")
@@ -133,10 +134,7 @@ async def start_visit(ctx: JobContext, notify: Notify) -> None:
     async def clean_up() -> None:
         if timer:
             timer.cancel()
-        if view:
-            await view.aclose()
-        await browser.close()
-        await playwright.stop()
+        await close_all(view, browser, playwright)
 
     ctx.add_shutdown_callback(clean_up)
     page = await browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
@@ -158,7 +156,7 @@ async def start_visit(ctx: JobContext, notify: Notify) -> None:
     def _on_turn(_: ConversationItemAddedEvent) -> None:
         if state.gate.user_turns >= MAX_TURNS and not state.ending:
             state.ending = True
-            asyncio.ensure_future(_end(ctx, notify, "This session has reached its limit."))
+            spawn(_end(ctx, notify, "This session has reached its limit."))
 
     @session.on("close")
     def _on_close(_: CloseEvent) -> None:
@@ -166,14 +164,14 @@ async def start_visit(ctx: JobContext, notify: Notify) -> None:
         # in it, and the same ticket would open the door again.
         if not state.ending:
             state.ending = True
-            asyncio.ensure_future(_leave(ctx, "the visitor left"))
+            spawn(_leave(ctx, "the visitor left"))
 
     @session.on("error")
     def _on_error(event: ErrorEvent) -> None:
         logger.error("session error from %s: %s", type(event.source).__name__, event.error)
         if not getattr(event.error, "recoverable", False):
             message = "A speech or AI service stopped answering. Please start a new session."
-            asyncio.ensure_future(notify({"type": "error", "message": message}))
+            spawn(notify({"type": "error", "message": message}))
 
     # The greeting covers the seconds EspoCRM needs to open. Until then the lock keeps the tools
     # waiting, so a visitor who answers at once is not met by a half-loaded page.
@@ -198,6 +196,17 @@ async def start_visit(ctx: JobContext, notify: Notify) -> None:
         timer = asyncio.create_task(_end_on_time(ctx, session), name="session-timer")
         await crm.sign_in(CRM_USERNAME, CRM_PASSWORD)
         reached("CRM ready")
+
+
+async def close_all(view: LiveView | None, browser: Browser, playwright: Playwright) -> None:
+    try:
+        if view:
+            await view.aclose()
+    finally:
+        try:
+            await browser.close()
+        finally:
+            await playwright.stop()
 
 
 async def _end_on_time(ctx: JobContext, session: AgentSession[GuideState]) -> None:

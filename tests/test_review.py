@@ -4,8 +4,6 @@ import asyncio
 import time
 from types import SimpleNamespace
 
-from livekit.agents import AgentSession
-
 import guide
 from guide import GuideState
 from scripted import call, say

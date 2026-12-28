@@ -2,10 +2,10 @@
 
 import uuid
 
-import main
 from livekit.agents import AgentSession, cli
-from scripted import ScriptedLLM, SilentTTS, call, say
 
+import main
+from scripted import ScriptedLLM, SilentTTS, call, say
 
 
 def build_session(state, language):

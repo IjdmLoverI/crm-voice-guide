@@ -66,6 +66,8 @@ Open http://localhost:3000. This starts a private EspoCRM next to the agent. To 
 
 ## Tests
 
+CI runs the page's tests, the linter and the agent tests that need no EspoCRM: the save rule, languages, limits and cleaning up. Everything else runs in Docker on your machine:
+
 ```bash
 docker build -t crm-voice-guide-test tests
 docker compose -f dev/compose.yml up -d    # a private EspoCRM; the first start takes a few minutes

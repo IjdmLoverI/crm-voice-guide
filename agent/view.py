@@ -16,6 +16,8 @@ from livekit import rtc
 from PIL import Image
 from playwright.async_api import CDPSession, Page
 
+from tasks import spawn
+
 logger = logging.getLogger("crm-guide.view")
 
 TRACK_NAME = "browser"
@@ -59,7 +61,7 @@ class LiveView:
         await self._source.aclose()
 
     def _on_frame(self, event: dict) -> None:
-        asyncio.ensure_future(self._handle_frame(event))
+        spawn(self._handle_frame(event))
 
     async def _handle_frame(self, event: dict) -> None:
         try:
@@ -76,7 +78,7 @@ class LiveView:
         while True:
             try:
                 await asyncio.wait_for(self._changed.wait(), REPEAT_AFTER)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 pass
             self._changed.clear()
             if self._latest is not None:
